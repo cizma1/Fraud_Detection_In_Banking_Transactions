@@ -4,15 +4,12 @@ import mysql.connector
 
 from sklearn.model_selection import train_test_split
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, precision_score, recall_score, confusion_matrix
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score, precision_score, recall_score, confusion_matrix, classification_report
 
 st.set_page_config(page_title="Fraud Detection App", layout="wide")
 st.title("Fraud Detection App")
 
-
-# =========================
-# LOAD DATA FROM DATABASE
-# =========================
 def load_data_from_db():
     try:
         conn = mysql.connector.connect(
@@ -34,6 +31,12 @@ def load_data_from_db():
         st.stop()
 
 df = load_data_from_db()
+
+df["Amount_to_Balance_Ratio"] = df["Transaction_Amount"] / (df["Account_Balance"] + 1)
+
+df["Is_Night_Transaction"] = df["Transaction_Time"].apply(
+    lambda x: 1 if int(str(x).split(":")[0]) < 6 else 0
+)
 
 st.success("Data loaded from database")
 
@@ -82,18 +85,47 @@ low_cardinality_cols = [col for col in categorical_cols if X[col].nunique() <= 2
 X = X[numeric_cols + low_cardinality_cols]
 X = pd.get_dummies(X, columns=low_cardinality_cols, drop_first=True)
 
+st.subheader("Columns Used for Training")
+st.write(X.columns.tolist())
+
 X_train, X_test, y_train, y_test = train_test_split(
     X, y, test_size=0.2, random_state=42, stratify=y
 )
 
-model = LogisticRegression(
-    class_weight="balanced",
-    max_iter=1000,
-    random_state=42
+model_choice = st.selectbox(
+    "Select Machine Learning Model",
+    ["Logistic Regression", "Random Forest"]
 )
 
+if model_choice == "Logistic Regression":
+    model = LogisticRegression(
+        class_weight="balanced",
+        max_iter=1000,
+        random_state=42
+    )
+else:
+    model = RandomForestClassifier(
+        n_estimators=200,
+        class_weight={0:1, 1:15},
+        max_depth=10,
+        random_state=42
+    )
+
 model.fit(X_train, y_train)
-y_pred = model.predict(X_test)
+y_probs = model.predict_proba(X_test)[:, 1]
+
+st.subheader("Fraud Probability Statistics")
+st.write(pd.Series(y_probs).describe())
+
+threshold = st.slider(
+    "Fraud Detection Threshold",
+    min_value=0.0,
+    max_value=1.0,
+    value=0.45,
+    step=0.05
+)
+
+y_pred = (y_probs > threshold).astype(int)
 
 accuracy = accuracy_score(y_test, y_pred)
 precision = precision_score(y_test, y_pred, zero_division=0)
@@ -121,3 +153,6 @@ st.dataframe(cm_df)
 
 st.subheader("Model Insight")
 st.write("Higher recall is preferred in fraud detection to minimize undetected fraud cases.")
+
+st.subheader("Classification Report")
+st.text(classification_report(y_test, y_pred, zero_division=0))
