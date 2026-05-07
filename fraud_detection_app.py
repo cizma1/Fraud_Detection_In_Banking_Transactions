@@ -32,6 +32,12 @@ def load_data_from_db():
 
 df = load_data_from_db()
 
+if "Is_Fraud" in df.columns:
+    df["Transaction_Label"] = df["Is_Fraud"].map({
+        0: "Legit",
+        1: "Fraud"
+    })
+
 df["Amount_to_Balance_Ratio"] = df["Transaction_Amount"] / (df["Account_Balance"] + 1)
 
 df["Is_Night_Transaction"] = df["Transaction_Time"].apply(
@@ -42,6 +48,65 @@ st.success("Data loaded from database")
 
 st.subheader("Dataset Preview")
 st.dataframe(df.head())
+
+st.subheader("Basic Statistics")
+st.write(df.describe())
+
+st.subheader("Missing Values")
+st.write(df.isnull().sum())
+
+st.subheader("Fraud Percentage")
+fraud_pct = df["Is_Fraud"].value_counts(normalize=True) * 100
+st.write(fraud_pct)
+
+st.subheader("Transaction Amount Distribution")
+
+import matplotlib.pyplot as plt
+
+fig, ax = plt.subplots()
+df[df["Is_Fraud"] == 0]["Transaction_Amount"].hist(alpha=0.5, label="Non-Fraud")
+df[df["Is_Fraud"] == 1]["Transaction_Amount"].hist(alpha=0.5, label="Fraud")
+ax.legend()
+st.pyplot(fig)
+
+st.subheader("Account Balance Distribution")
+
+fig, ax = plt.subplots()
+df[df["Is_Fraud"] == 0]["Account_Balance"].hist(alpha=0.5, label="Non-Fraud")
+df[df["Is_Fraud"] == 1]["Account_Balance"].hist(alpha=0.5, label="Fraud")
+ax.legend()
+st.pyplot(fig)
+
+st.subheader("Fraud by Time")
+
+df["Hour"] = df["Transaction_Time"].apply(lambda x: int(str(x).split(":")[0]))
+
+fraud_by_hour = df.groupby("Hour")["Is_Fraud"].mean()
+
+st.line_chart(fraud_by_hour)
+
+st.subheader("Correlation Matrix")
+
+import seaborn as sns
+
+corr = df.corr(numeric_only=True)
+
+fig, ax = plt.subplots(figsize=(10, 6))
+sns.heatmap(corr, annot=False, cmap="coolwarm")
+st.pyplot(fig)
+
+df["High_Amount_Flag"] = (df["Transaction_Amount"] > 80000).astype(int)
+
+df["Low_Balance_Flag"] = (df["Account_Balance"] < 20000).astype(int)
+
+df["High_Ratio_Flag"] = (df["Amount_to_Balance_Ratio"] > 2).astype(int)
+
+df["Risk_Score"] = (
+    df["High_Amount_Flag"] +
+    df["Low_Balance_Flag"] +
+    df["High_Ratio_Flag"]
+)
+
 
 st.subheader("Dataset Shape")
 st.write(f"Rows: {df.shape[0]}")
@@ -62,7 +127,8 @@ columns_to_drop = [
     "Customer_Contact",
     "Transaction_Description",
     "Transaction_Location",
-    "Merchant_ID"
+    "Merchant_ID",
+    "Transaction_Label"
 ]
 
 existing_cols = [col for col in columns_to_drop if col in df.columns]
@@ -145,8 +211,8 @@ st.subheader("Confusion Matrix")
 
 cm_df = pd.DataFrame(
     cm,
-    index=["Actual Non-Fraud", "Actual Fraud"],
-    columns=["Predicted Non-Fraud", "Predicted Fraud"]
+    index=["Actual Legit", "Actual Fraud"],
+    columns=["Predicted Legit", "Predicted Fraud"]
 )
 
 st.dataframe(cm_df)
