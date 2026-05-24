@@ -6,6 +6,9 @@ from sklearn.model_selection import train_test_split
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, precision_score, recall_score, confusion_matrix, classification_report
+from sklearn.preprocessing import StandardScaler
+from imblearn.over_sampling import SMOTE
+from xgboost import XGBClassifier
 
 st.set_page_config(page_title="Fraud Detection App", layout="wide")
 st.title("Fraud Detection App")
@@ -101,10 +104,31 @@ df["Low_Balance_Flag"] = (df["Account_Balance"] < 20000).astype(int)
 
 df["High_Ratio_Flag"] = (df["Amount_to_Balance_Ratio"] > 2).astype(int)
 
+df["Large_Transaction_Flag"] = (
+    df["Transaction_Amount"] > 90000
+).astype(int)
+
+df["Empty_Account_Flag"] = (
+    (df["Account_Balance"] - df["Transaction_Amount"]) < 1000
+).astype(int)
+
+df["Round_Amount_Flag"] = (
+    df["Transaction_Amount"] % 1000 == 0
+).astype(int)
+
+df["Night_High_Amount"] = (
+    (df["Is_Night_Transaction"] == 1) &
+    (df["Transaction_Amount"] > 70000)
+).astype(int)
+
 df["Risk_Score"] = (
     df["High_Amount_Flag"] +
     df["Low_Balance_Flag"] +
-    df["High_Ratio_Flag"]
+    df["High_Ratio_Flag"] +
+    df["Large_Transaction_Flag"] +
+    df["Empty_Account_Flag"] +
+    df["Round_Amount_Flag"] +
+    df["Night_High_Amount"]
 )
 
 
@@ -151,6 +175,10 @@ low_cardinality_cols = [col for col in categorical_cols if X[col].nunique() <= 2
 X = X[numeric_cols + low_cardinality_cols]
 X = pd.get_dummies(X, columns=low_cardinality_cols, drop_first=True)
 
+scaler = StandardScaler()
+
+X[numeric_cols] = scaler.fit_transform(X[numeric_cols])
+
 st.subheader("Columns Used for Training")
 st.write(X.columns.tolist())
 
@@ -158,22 +186,46 @@ X_train, X_test, y_train, y_test = train_test_split(
     X, y, test_size=0.2, random_state=42, stratify=y
 )
 
+smote = SMOTE(random_state=42)
+
+X_train, y_train = smote.fit_resample(X_train, y_train)
+
+st.subheader("Balanced Training Data")
+
+balanced_counts = pd.Series(y_train).value_counts()
+st.write(balanced_counts)
+
 model_choice = st.selectbox(
     "Select Machine Learning Model",
-    ["Logistic Regression", "Random Forest"]
+    ["Logistic Regression", "Random Forest", "XGBoost"]
 )
 
 if model_choice == "Logistic Regression":
+
     model = LogisticRegression(
         class_weight="balanced",
         max_iter=1000,
         random_state=42
     )
-else:
+
+elif model_choice == "Random Forest":
+
     model = RandomForestClassifier(
         n_estimators=200,
-        class_weight={0:1, 1:15},
+        class_weight={0:1, 1:5},
         max_depth=10,
+        random_state=42
+    )
+
+else:
+
+    model = XGBClassifier(
+        n_estimators=300,
+        max_depth=5,
+        learning_rate=0.05,
+        scale_pos_weight=2,
+        subsample=0.8,
+        colsample_bytree=0.8,
         random_state=42
     )
 
