@@ -1,1 +1,8 @@
-   mysql-connector-python
+streamlit
+pandas
+mysql-connector-python
+matplotlib
+seaborn
+scikit-learn
+imbalanced-learn
+xgboost
