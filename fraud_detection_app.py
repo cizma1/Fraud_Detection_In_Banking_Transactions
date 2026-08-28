@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 import mysql.connector
+import matplotlib.pyplot as plt
 
 from sklearn.model_selection import train_test_split
 from sklearn.linear_model import LogisticRegression
@@ -12,7 +13,7 @@ from xgboost import XGBClassifier
 
 st.set_page_config(page_title="Fraud Detection App", layout="wide")
 st.title("Fraud Detection App")
-
+ 
 def load_data_from_db():
     try:
         conn = mysql.connector.connect(
@@ -39,7 +40,7 @@ if "Is_Fraud" in df.columns:
     df["Transaction_Label"] = df["Is_Fraud"].map({
         0: "Legit",
         1: "Fraud"
-    })
+    }) 
 
 df["Amount_to_Balance_Ratio"] = df["Transaction_Amount"] / (df["Account_Balance"] + 1)
 
@@ -186,9 +187,13 @@ X_train, X_test, y_train, y_test = train_test_split(
     X, y, test_size=0.2, random_state=42, stratify=y
 )
 
+before_smote = y_train.value_counts()
+
 smote = SMOTE(random_state=42)
 
 X_train, y_train = smote.fit_resample(X_train, y_train)
+
+after_smote = y_train.value_counts()
 
 st.subheader("Balanced Training Data")
 
@@ -248,6 +253,15 @@ y_pred = (y_probs > threshold).astype(int)
 accuracy = accuracy_score(y_test, y_pred)
 precision = precision_score(y_test, y_pred, zero_division=0)
 recall = recall_score(y_test, y_pred, zero_division=0)
+
+comparison_df = pd.DataFrame({
+    "Model": [model_choice],
+    "Accuracy": [round(accuracy, 4)],
+    "Precision": [round(precision, 4)],
+    "Recall": [round(recall, 4)],
+    "Fraud Predictions": [int(sum(y_pred))]
+})
+
 cm = confusion_matrix(y_test, y_pred)
 
 st.subheader("Model Metrics")
@@ -259,6 +273,10 @@ col3.metric("Recall", f"{recall:.4f}")
 
 st.write("Fraud predictions:", int(sum(y_pred)))
 
+st.subheader("Model Comparison")
+
+st.dataframe(comparison_df)
+
 st.subheader("Confusion Matrix")
 
 cm_df = pd.DataFrame(
@@ -268,6 +286,26 @@ cm_df = pd.DataFrame(
 )
 
 st.dataframe(cm_df)
+
+if model_choice in ["Random Forest", "XGBoost"]:
+
+    st.subheader("Feature Importance")
+
+    importance_df = pd.DataFrame({
+        "Feature": X.columns,
+        "Importance": model.feature_importances_
+    })
+
+    importance_df = importance_df.sort_values(
+        by="Importance",
+        ascending=False
+    ).head(15)
+
+    st.dataframe(importance_df)
+
+    st.bar_chart(
+        importance_df.set_index("Feature")
+    )
 
 st.subheader("Model Insight")
 st.write("Higher recall is preferred in fraud detection to minimize undetected fraud cases.")
