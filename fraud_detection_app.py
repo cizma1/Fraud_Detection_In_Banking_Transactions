@@ -1,6 +1,5 @@
 import streamlit as st
 import pandas as pd
-import mysql.connector
 import matplotlib.pyplot as plt
 
 from sklearn.model_selection import train_test_split
@@ -14,27 +13,16 @@ from xgboost import XGBClassifier
 st.set_page_config(page_title="Fraud Detection App", layout="wide")
 st.title("Fraud Detection App")
  
-def load_data_from_db():
+@st.cache_data
+def load_data():
     try:
-        conn = mysql.connector.connect(
-            host="localhost",
-            port=3306,
-            user="root",                 
-            password="06062001Adi",    
-            database="banktransactions"    
-        )
-
-        query = "SELECT * FROM bank_transaction_fraud_detection"  
-        df = pd.read_sql(query, conn)
-        conn.close()
-
+        df = pd.read_csv("data/Bank_Transaction_Fraud_Detection.csv")
         return df
-
-    except mysql.connector.Error as err:
-        st.error(f"Database error: {err}")
+    except Exception as err:
+        st.error(f"Error loading data: {err}")
         st.stop()
-
-df = load_data_from_db()
+ 
+df = load_data()
 
 if "Is_Fraud" in df.columns:
     df["Transaction_Label"] = df["Is_Fraud"].map({
@@ -48,7 +36,7 @@ df["Is_Night_Transaction"] = df["Transaction_Time"].apply(
     lambda x: 1 if int(str(x).split(":")[0]) < 6 else 0
 )
 
-st.success("Data loaded from database")
+st.success("Data loaded successfully")
 
 st.subheader("Dataset Preview")
 st.dataframe(df.head())
